@@ -1,0 +1,583 @@
+---
+title: "Final Project Class 607"
+author: "Antik Salimullah"
+format: html
+editor: visual
+---
+
+## 
+
+## 1. Introduction
+
+I've always enjoyed watching football and have been interested in understanding how athletic ability translates into on-field performance. The NFL Combine measures various aspects of a player's athleticism, including speed, strength, and explosiveness. However, strong athletic performance at the Combine does not necessarily translate into success in the NFL.
+
+For this project, I will focus on defensive backs and explore whether their 40-yard dash times and vertical jump measurements have a relationship with their ability to defend passes. Using data from the NFL Big Data Bowl 2027 and nflverse, I will clean, combine, and analyze the datasets in R to better understand these relationships.
+
+## 2. Research Question
+
+Is there a relationship between defensive backs' 40-yard dash times and vertical jump measurements at the NFL Combine and their ability to defend passes in NFL games?
+
+## 3. Data Sources
+
+### 3.1 NFL Big Data Bowl 2027
+
+This project will use two publicly available NFL data sources to examine the relationship between athletic ability and defensive performance.
+
+### 3.2 nflverse
+
+nflverse is an open-source project that provides access to NFL statistics and historical football data. The NFL Combine dataset will be acquired using the `nflreadr` package in R. This dataset contains player information and athletic measurements, including 40-yard dash times and vertical jump heights.
+
+**Source:** [nflverse – NFL Combine Data](https://nflreadr.nflverse.com/reference/load_combine.html?utm_source=chatgpt.com)
+
+## 4. Data Acquisition
+
+The data for this project will be acquired from two sources: Kaggle and nflverse. The NFL Big Data Bowl dataset will be imported into R from CSV files, while the NFL Combine dataset will be accessed directly through the `nflreadr` package.
+
+### 4.1 Loading Libraries
+
+```{r}
+library(tidyverse)
+library(nflreadr)
+library(kableExtra)
+```
+
+### 4.2 Acquiring NFL Combine Data
+
+```{r}
+combine_bdb <- read_csv(
+  "NFL_Data/nfl-big-data-bowl-2027/combine_results.csv"
+)
+
+combine_bdb %>%
+  head(50) %>%
+  knitr::kable()
+```
+
+### 4.3 Acquiring and Inspecting NFL Big Data Bowl Data
+
+```{r}
+players <- read_csv("NFL_Data/nfl-big-data-bowl-2027/players.csv")
+
+player_play <- read_csv("NFL_Data/nfl-big-data-bowl-2027/player_play.csv")
+
+career_success <- read_csv("NFL_Data/nfl-big-data-bowl-2027/player_career_successes.csv")
+```
+
+```{r}
+combine_bdb %>%
+  head(50) %>%
+  knitr::kable()
+
+players %>%
+  head(50) %>%
+  knitr::kable()
+
+player_play %>%
+  head(50) %>%
+  knitr::kable()
+
+career_success %>%
+  head(50) %>%
+  knitr::kable()
+```
+
+### 5. Data Cleaning and Transformation
+
+Before conducting the analysis, the datasets need to be cleaned and transformed to include only the observations and variables relevant to the research question. This includes filtering for defensive backs, selecting relevant columns, handling missing values, and combining athletic measurements with on-field performance data.
+
+### 5.1 Data Cleaning
+
+```{r}
+combine_bdb_clean <- combine_bdb %>%
+  select(nfl_id, forty, vertical, ngs_athleticism_score)
+
+combine_bdb_clean %>%
+  head(50) %>%
+  knitr::kable()
+```
+
+### 5.2 **Preparing NFL Big Data Bowl Data**
+
+```{r}
+players %>%
+  count(nfl_position, sort = TRUE) %>%
+  knitr::kable()
+
+players_clean <- players %>%
+  filter(nfl_position %in% c("CB", "S", "FS", "SS", "DB", "SAF")) %>%
+  select(nfl_id, display_name, draft_year, nfl_position)
+
+players_clean %>%
+  head(50) %>%
+  knitr::kable()
+
+nrow(players_clean)
+```
+
+### 5.3 Combining Datasets
+
+```{r}
+player_ids <- load_players() %>%
+  select(nfl_id, gsis_id) %>%
+  drop_na(nfl_id) %>%
+  distinct()
+
+players_clean <- players_clean %>%
+  mutate(nfl_id = as.character(nfl_id))
+
+combine_bdb_clean <- combine_bdb_clean %>%
+  mutate(nfl_id = as.character(nfl_id))
+
+combined_data <- players_clean %>%
+  left_join(combine_bdb_clean, by = "nfl_id") %>%
+  left_join(player_ids, by = "nfl_id")
+
+combined_data %>%
+  head(50) %>%
+  knitr::kable()
+
+nrow(combined_data)
+
+combined_data %>%
+  count(nfl_id) %>%
+  filter(n > 1)
+
+sum(is.na(combined_data$gsis_id))
+```
+
+### **5.4 Acquiring Defensive Performance Data**
+
+We need to obtain the number of passes defended by each player during the 2023–2025 NFL seasons.
+
+```{r}
+
+defensive_stats <- load_player_stats(
+  seasons = 2023:2025,
+  summary_level = "reg"
+)
+
+defensive_stats %>%
+  head(10) %>%
+  knitr::kable()
+```
+
+### **5.5 Cleaning Defensive Performance Data**
+
+```{r}
+defensive_clean <- defensive_stats %>%
+  select(player_id, player_display_name, season, games,
+         def_pass_defended, def_interceptions)
+
+defensive_clean %>%
+  head(10) %>%
+  knitr::kable()
+```
+
+### **5.6 Aggregating Defensive Statistics**
+
+```{r}
+defensive_summary <- defensive_clean %>%
+  group_by(player_id) %>%
+  summarise(
+    player_display_name = first(player_display_name),
+    total_games = sum(games),
+    total_passes_defended = sum(def_pass_defended),
+    total_interceptions = sum(def_interceptions)
+  )
+
+defensive_summary %>%
+  head(10) %>%
+  knitr::kable()
+```
+
+### **5.7 Combining Athletic and Defensive Performance Data**
+
+```{r}
+analysis_data <- combined_data %>%
+  left_join(defensive_summary,
+            by = c("gsis_id" = "player_id"))
+
+analysis_data %>%
+  head(50) %>%
+  knitr::kable()
+
+```
+
+### 5.8 Identifying and getting rid of NA's
+
+I Identified a few NA's in the data set, then I compared the NA's to career snaps in the Big Data Bowl dataset and found that the players had very little playing time in the NFL in their careers. So I decided to then exclude them from my data analysis.
+
+```{r}
+
+nrow(analysis_data)
+
+sum(is.na(analysis_data$total_passes_defended))
+
+
+analysis_data %>%
+  filter(is.na(total_passes_defended)) %>%
+  select(display_name, draft_year, nfl_position,
+         gsis_id, total_games, total_passes_defended) %>%
+  knitr::kable()
+
+analysis_data %>%
+  filter(is.na(total_passes_defended)) %>%
+  left_join(
+    career_success %>%
+      mutate(nfl_id = as.character(nfl_id)),
+    by = "nfl_id"
+  ) %>%
+  select(display_name, draft_year, career_defensive_snaps) %>%
+  knitr::kable()
+
+analysis_data <- analysis_data %>%
+  drop_na(total_passes_defended)
+
+nrow(analysis_data)
+```
+
+### **5.9 Calculating Pass Defense Efficiency**
+
+```{r}
+analysis_data <- analysis_data %>%
+  left_join(
+    career_success %>%
+      mutate(nfl_id = as.character(nfl_id)) %>%
+      select(nfl_id, career_defensive_snaps),
+    by = "nfl_id"
+  )
+
+analysis_data <- analysis_data %>%
+  mutate(
+    pass_defense_efficiency = if_else(
+      career_defensive_snaps > 0,
+      (total_passes_defended / career_defensive_snaps) * 100,
+      NA_real_
+    ),
+    interception_efficiency = if_else(
+      career_defensive_snaps > 0,
+      (total_interceptions / career_defensive_snaps) * 100,
+      NA_real_
+    )
+  )
+
+analysis_data <- analysis_data %>%
+  filter(career_defensive_snaps >= 100) %>%
+  filter(!(is.na(forty) & is.na(vertical)))
+
+nrow(analysis_data)
+
+analysis_data %>%
+  select(display_name, forty, vertical,
+         ngs_athleticism_score,
+         career_defensive_snaps,
+         total_passes_defended,
+         pass_defense_efficiency,
+         total_interceptions,
+         interception_efficiency) %>%
+  head(50) %>%
+  knitr::kable(digits = 2)
+```
+
+## 6. Exploratory Data Analysis
+
+Before conducting statistical analysis, we will explore the distribution of athletic measurements and defensive performance metrics to identify patterns, outliers, and potential relationships.
+
+```{r}
+analysis_data %>%
+  select(forty, vertical, ngs_athleticism_score,
+         career_defensive_snaps,
+         total_passes_defended, total_interceptions,
+         pass_defense_efficiency, interception_efficiency) %>%
+  summary() %>%
+  knitr::kable()
+```
+
+### **6.2 Distribution of Athletic Measurements**
+
+Let's start with a histogram of 40-yard dash times.
+
+```{r}
+ggplot(analysis_data, aes(x = forty)) +
+  geom_histogram(binwidth = 0.05, 
+                 fill = "steelblue",
+                 color = "black",
+                 na.rm = TRUE) +
+  labs(
+    title = "Distribution of 40-Yard Dash Times",
+    x = "40-Yard Dash Time (Seconds)",
+    y = "Number of Players"
+  ) +
+  theme_minimal()
+```
+
+The distribution of 40-yard dash times is approximately symmetric and bell-shaped. Most defensive backs recorded times between 4.40 and 4.55 seconds. There are no apparent extreme outliers, so no additional observations will be removed based on this distribution.
+
+```{r}
+ggplot(analysis_data, aes(x = vertical)) +
+  geom_histogram(binwidth = 2,
+                 fill = "steelblue",
+                 color = "black",
+                 na.rm = TRUE) +
+  labs(
+    title = "Distribution of Vertical Jump Heights",
+    x = "Vertical Jump (Inches)",
+    y = "Number of Players"
+  ) +
+  theme_minimal()
+```
+
+```{r}
+ggplot(analysis_data, aes(x = ngs_athleticism_score)) +
+  geom_histogram(binwidth = 5,
+                 fill = "steelblue",
+                 color = "black",
+                 na.rm = TRUE) +
+  labs(
+    title = "Distribution of NGS Athleticism Scores",
+    x = "NGS Athleticism Score",
+    y = "Number of Players"
+  ) +
+  theme_minimal()
+```
+
+The distribution of NGS athleticism scores is approximately bell-shaped with a slight right skew. Most players have scores between 55 and 85, with a mean of 72. There are no apparent extreme outliers that would justify removing observations.
+
+### **6.3 Distribution of Defensive Performance**
+
+```{r}
+ggplot(analysis_data, aes(x = pass_defense_efficiency)) +
+  geom_histogram(binwidth = 0.25,
+                 fill = "steelblue",
+                 color = "black",
+                 na.rm = TRUE) +
+  labs(
+    title = "Distribution of Pass Defense Efficiency",
+    x = "Passes Defended per 100 Defensive Snaps",
+    y = "Number of Players"
+  ) +
+  theme_minimal()
+
+ggplot(analysis_data, aes(x = interception_efficiency)) +
+  geom_histogram(binwidth = 0.10,
+                 fill = "steelblue",
+                 color = "black",
+                 na.rm = TRUE) +
+  labs(
+    title = "Distribution of Interception Efficiency",
+    x = "Interceptions per 100 Defensive Snaps",
+    y = "Number of Players"
+  ) +
+  theme_minimal()
+```
+
+The distribution of interception efficiency is heavily right-skewed, with many defensive backs recording few or no interceptions. In contrast, pass defense efficiency has a more balanced distribution, providing greater differentiation between players. Therefore, pass defense efficiency will serve as the primary performance metric, while interception efficiency will be used as a secondary metric in the correlation analysis.
+
+## 7. Statistical Analysis
+
+Now that we have examined the distributions of our variables, we can begin investigating the relationships between athleticism and defensive performance.
+
+### **7.1 Relationship Between 40-Yard Dash and Pass Defense Efficiency**
+
+Let's first create a scatterplot to see whether faster defensive backs tend to defend passes more efficiently.
+
+```{r}
+ggplot(analysis_data, aes(x = forty,
+                          y = pass_defense_efficiency)) +
+  geom_point(color = "steelblue", na.rm = TRUE) +
+  labs(
+    title = "40-Yard Dash vs. Pass Defense Efficiency",
+    x = "40-Yard Dash Time (Seconds)",
+    y = "Passes Defended per 100 Defensive Snaps"
+  ) +
+  theme_minimal()
+
+cor(analysis_data$forty,
+    analysis_data$pass_defense_efficiency,
+    use = "complete.obs",
+    method = "pearson")
+```
+
+### **7.2 Relationship Between Vertical Jump and Pass Defense Efficiency**
+
+```{r}
+ggplot(analysis_data, aes(x = vertical,
+                          y = pass_defense_efficiency)) +
+  geom_point(color = "steelblue", na.rm = TRUE) +
+  labs(
+    title = "Vertical Jump vs. Pass Defense Efficiency",
+    x = "Vertical Jump (Inches)",
+    y = "Passes Defended per 100 Defensive Snaps"
+  ) +
+  theme_minimal()
+
+cor(analysis_data$vertical,
+    analysis_data$pass_defense_efficiency,
+    use = "complete.obs",
+    method = "pearson")
+```
+
+The Pearson correlation coefficient of 0.1301 indicates a weak positive relationship between vertical jump height and pass defense efficiency. This suggests that vertical jump height alone is not a strong indicator of pass defense performance.
+
+### **7.3 Relationship Between NGS Athleticism Score and Pass Defense Efficiency**
+
+```{r}
+ggplot(analysis_data, aes(x = ngs_athleticism_score,
+                          y = pass_defense_efficiency)) +
+  geom_point(color = "steelblue", na.rm = TRUE) +
+  labs(
+    title = "NGS Athleticism Score vs. Pass Defense Efficiency",
+    x = "NGS Athleticism Score",
+    y = "Passes Defended per 100 Defensive Snaps"
+  ) +
+  theme_minimal()
+
+cor(analysis_data$ngs_athleticism_score,
+    analysis_data$pass_defense_efficiency,
+    use = "complete.obs",
+    method = "pearson")
+```
+
+None of the three athletic measurements demonstrates a strong linear relationship with pass defense efficiency in our sample.
+
+### **7.4 Relationship Between 40-Yard Dash and Interception Efficiency**
+
+```{r}
+ggplot(analysis_data, aes(x = forty,
+                          y = interception_efficiency)) +
+  geom_point(color = "steelblue", na.rm = TRUE) +
+  labs(
+    title = "40-Yard Dash vs. Interception Efficiency",
+    x = "40-Yard Dash Time (Seconds)",
+    y = "Interceptions per 100 Defensive Snaps"
+  ) +
+  theme_minimal()
+
+cor(analysis_data$forty,
+    analysis_data$interception_efficiency,
+    use = "complete.obs",
+    method = "pearson")
+```
+
+The Pearson correlation coefficient of 0.0740 suggests virtually no linear relationship between 40-yard dash times and interception efficiency. Additionally, the large number of players with zero interceptions suggests that interception efficiency may be a less informative performance metric than pass defense efficiency in this sample.
+
+### **7.5 Relationship Between Vertical Jump and Interception Efficiency**
+
+```{r}
+ggplot(analysis_data, aes(x = vertical,
+                          y = interception_efficiency)) +
+  geom_point(color = "steelblue", na.rm = TRUE) +
+  labs(
+    title = "Vertical Jump vs. Interception Efficiency",
+    x = "Vertical Jump (Inches)",
+    y = "Interceptions per 100 Defensive Snaps"
+  ) +
+  theme_minimal()
+
+cor(analysis_data$vertical,
+    analysis_data$interception_efficiency,
+    use = "complete.obs",
+    method = "pearson")
+```
+
+The Pearson correlation coefficient of 0.16 indicates a weak positive relationship between vertical jump height and interception efficiency. Although greater jumping ability is associated with slightly higher interception efficiency, vertical jump height alone does not appear to be a strong indicator of interception performance.
+
+### **7.6 Relationship Between NGS Athleticism Score and Interception Efficiency**
+
+```{r}
+ggplot(analysis_data, aes(x = ngs_athleticism_score,
+                          y = interception_efficiency)) +
+  geom_point(color = "steelblue", na.rm = TRUE) +
+  labs(
+    title = "NGS Athleticism Score vs. Interception Efficiency",
+    x = "NGS Athleticism Score",
+    y = "Interceptions per 100 Defensive Snaps"
+  ) +
+  theme_minimal()
+
+cor(analysis_data$ngs_athleticism_score,
+    analysis_data$interception_efficiency,
+    use = "complete.obs",
+    method = "pearson")
+```
+
+The Pearson correlation coefficient of −0.03 suggests virtually no linear relationship between overall athleticism and interception efficiency. Higher athleticism scores do not appear to be associated with better interception performance in our sample.
+
+| Athletic Measurement  | Pass Defense Efficiency | Interception Efficiency |
+|-----------------------|------------------------:|------------------------:|
+| 40-Yard Dash          |                 -0.1942 |                  0.0740 |
+| Vertical Jump         |                  0.1301 |                  0.1600 |
+| NGS Athleticism Score |                  0.0690 |                 -0.0300 |
+
+: Summary of Pearson Correlation Coefficients
+
+## 8. Results and Findings
+
+The results suggest that NFL Combine athletic measurements have a weak relationship with on-field pass defense performance. None of the six Pearson correlation coefficients exceeded an absolute value of 0.20, indicating that none of the athletic measurements demonstrated a strong linear relationship with defensive performance.
+
+The 40-yard dash had the strongest observed correlation with pass defense efficiency at −0.1942, suggesting that faster defensive backs tend to defend passes slightly more efficiently. Vertical jump height showed a weak positive relationship with both defensive performance metrics.
+
+Surprisingly, the NGS athleticism score showed virtually no linear relationship with either pass defense efficiency or interception efficiency, despite being a measure of overall athletic ability.
+
+These findings suggest that athleticism alone may not be a strong indicator of pass defense performance. Other factors, such as technique, football intelligence, positioning, experience, and defensive schemes, may contribute to a player's success, although these factors were not examined in this study.
+
+Overall, the results did not strongly support the expectation that better athletic measurements at the NFL Combine are associated with better pass defense performance.
+
+## 9. New Technique
+
+### **9.1 Spearman Correlation Analysis**
+
+Spearman correlation measures the strength and direction of a monotonic relationship between two variables using their ranked values. This technique will allow us to determine whether ranking the observations reveals stronger relationships than those found using Pearson correlation.
+
+```{r}
+spearman_results <- analysis_data %>%
+  select(forty, vertical, ngs_athleticism_score,
+         pass_defense_efficiency, interception_efficiency) %>%
+  cor(use = "pairwise.complete.obs", method = "spearman")
+
+spearman_results[1:3, 4:5] %>%
+  knitr::kable(digits = 4,
+               caption = "Spearman Correlation Coefficients")
+```
+
+The Spearman correlation results were consistent with the Pearson correlation results, with all six coefficients remaining weak or close to zero. Ranking the observations did not reveal any substantially stronger relationships between athletic measurements and defensive performance. This further supports our initial finding that NFL Combine athletic measurements alone have a limited association with pass defense and interception efficiency within our sample.
+
+## 10. Limitations
+
+One of the primary limitations of this study was the relatively small sample size. After accounting for missing athletic measurements and requiring a minimum of 100 defensive snaps, the sample of defensive backs decreased from 118 to 64 players. This limits the generalizability of our findings.
+
+Another limitation was the relatively short period of NFL performance data available for each player. Many players were still early in their NFL careers and may not have fully developed their skills or adjusted to the professional level. Differences in coaching, defensive schemes, team environments, and playing opportunities may also influence individual performance.
+
+Additionally, interceptions are relatively infrequent, resulting in a large number of players with zero interceptions. This may make interception efficiency less informative as a measure of defensive ability.
+
+Future research could incorporate additional years of NFL Combine and player performance data. A larger sample size and longer observation period would allow us to evaluate players at different stages of their careers and better understand the relationship between athleticism and defensive performance.
+
+## 11. Conclusion
+
+The purpose of this project was to determine whether athletic measurements at the NFL Combine are associated with the on-field defensive performance of NFL defensive backs. Using data from the NFL Big Data Bowl and nflverse, we examined the relationships between 40-yard dash times, vertical jump heights, and NGS athleticism scores against pass defense efficiency and interception efficiency.
+
+Both Pearson and Spearman correlation analyses revealed weak or virtually nonexistent relationships between athletic measurements and defensive performance. Although the 40-yard dash showed the strongest relationship with pass defense efficiency in the Pearson analysis, the correlation was still relatively weak.
+
+These findings suggest that athletic ability alone may not be a reliable indicator of defensive success in the NFL. Factors such as experience, technique, football intelligence, coaching, and defensive schemes may also play important roles in a player's performance.
+
+However, given the relatively small sample size and limited years of player performance data, further research is necessary before drawing broader conclusions. Expanding this study to include more draft classes and longer NFL careers could provide a better understanding of how athletic ability translates into professional success.
+
+## **12. References**
+
+- National Football League. (2026). *NFL Big Data Bowl 2027*. Kaggle. [https://www.kaggle.com/competitions/nfl-big-data-bowl-2027](https://www.kaggle.com/competitions/nfl-big-data-bowl-2027?utm_source=chatgpt.com)
+
+- nflverse. (n.d.). *nflreadr: Download nflverse data*. [https://nflreadr.nflverse.com/](https://nflreadr.nflverse.com/?utm_source=chatgpt.com)
+
+- nflverse. (n.d.). *nflreadr package documentation*. [https://nflreadr.nflverse.com/reference/](https://nflreadr.nflverse.com/reference/?utm_source=chatgpt.com)
+
+- Wickham, H., et al. (2019). *Welcome to the tidyverse*. Journal of Open Source Software, 4(43), 1686. [https://doi.org/10.21105/joss.01686](https://doi.org/10.21105/joss.01686?utm_source=chatgpt.com)
+
+- Wickham, H. (2016). *ggplot2: Elegant graphics for data analysis*. Springer. [https://ggplot2.tidyverse.org/](https://ggplot2.tidyverse.org/?utm_source=chatgpt.com)
+
+- Xie, Y. (n.d.). *knitr: A general-purpose package for dynamic report generation in R*. [https://yihui.org/knitr/](https://yihui.org/knitr/?utm_source=chatgpt.com)
+
+- R Core Team. (n.d.). *Correlation, variance and covariance*. R Documentation. [https://search.r-project.org/R/refmans/stats/html/cor.html](https://search.r-project.org/R/refmans/stats/html/cor.html?utm_source=chatgpt.com)
+
+- Posit. (n.d.). *Quarto: An open-source scientific and technical publishing system*. [https://quarto.org/](https://quarto.org/?utm_source=chatgpt.com)
+
+These references cover your two primary data sources, statistical methods, data transformation, visualizations, table generation, and reporting tools.
